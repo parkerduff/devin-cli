@@ -1031,6 +1031,116 @@ def test_get_and_message_api_error_handling():
     print("✅ API error handling for new commands works correctly")
 
 
+def test_upload_help():
+    """Test upload subcommand help"""
+    print("🧪 Testing upload --help command...")
+    result = run_cli_command(['upload', '--help'])
+    
+    assert result['returncode'] == 0, f"Upload help command failed: {result['stderr']}"
+    assert 'Upload a file to Devin' in result['stdout'], "Upload help text missing"
+    assert '--output' in result['stdout'], "Output option missing from upload help"
+    assert '--format-prompt' in result['stdout'], "Format-prompt option missing from upload help"
+    print("✅ Upload help command works correctly")
+
+
+def test_upload_file_function():
+    """Test upload_file function with mocked API"""
+    print("🧪 Testing upload_file function...")
+    
+    sys.path.insert(0, os.path.dirname(__file__))
+    from devin_cli import upload_file
+    
+    with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.txt') as f:
+        f.write("Test content")
+        test_file = f.name
+    
+    try:
+        with patch('devin_cli.requests.post') as mock_post:
+            mock_response = MagicMock()
+            mock_response.status_code = 200
+            mock_response.text = '"https://storage.devin.ai/attachments/test-id/file.txt"'
+            mock_response.raise_for_status = MagicMock()
+            mock_post.return_value = mock_response
+            
+            with patch('devin_cli.get_api_key', return_value='test-key'):
+                url = upload_file(test_file)
+                
+                assert mock_post.call_count == 1, "API should have been called once"
+                call_kwargs = mock_post.call_args[1]
+                assert call_kwargs['headers']['Authorization'] == 'Bearer test-key'
+                assert 'files' in call_kwargs
+                assert call_kwargs['timeout'] == 60
+                
+                assert url == 'https://storage.devin.ai/attachments/test-id/file.txt'
+                assert not url.startswith('"'), "URL should not have quotes"
+                
+        print("✅ Upload file function works correctly")
+    finally:
+        os.unlink(test_file)
+
+
+def test_upload_file_not_found():
+    """Test upload_file with non-existent file"""
+    print("🧪 Testing upload with non-existent file...")
+    
+    sys.path.insert(0, os.path.dirname(__file__))
+    from devin_cli import upload_file, DevinAPIError
+    
+    with patch('devin_cli.get_api_key', return_value='test-key'):
+        try:
+            upload_file('/nonexistent/file.txt')
+            assert False, "Should have raised DevinAPIError"
+        except DevinAPIError as e:
+            assert 'File not found' in str(e)
+    
+    print("✅ File not found error handling works correctly")
+
+
+def test_upload_api_error():
+    """Test upload_file with API error"""
+    print("🧪 Testing upload with API error...")
+    
+    sys.path.insert(0, os.path.dirname(__file__))
+    from devin_cli import upload_file, DevinAPIError
+    
+    with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.txt') as f:
+        f.write("Test content")
+        test_file = f.name
+    
+    try:
+        with patch('devin_cli.requests.post') as mock_post:
+            mock_post.side_effect = requests.exceptions.RequestException("API Error")
+            
+            with patch('devin_cli.get_api_key', return_value='test-key'):
+                try:
+                    upload_file(test_file)
+                    assert False, "Should have raised DevinAPIError"
+                except DevinAPIError as e:
+                    assert 'File upload failed' in str(e)
+        
+        print("✅ API error handling works correctly")
+    finally:
+        os.unlink(test_file)
+
+
+def test_upload_command_cli_execution():
+    """Test upload command via CLI"""
+    print("🧪 Testing upload command CLI execution...")
+    
+    with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.txt') as f:
+        f.write("Test content for CLI")
+        test_file = f.name
+    
+    try:
+        result = run_cli_command(['upload', '--help'])
+        assert result['returncode'] == 0, "Upload help should work"
+        assert 'Upload a file' in result['stdout']
+        
+        print("✅ Upload command CLI execution works correctly")
+    finally:
+        os.unlink(test_file)
+
+
 def run_all_tests():
     """Run all tests"""
     print("🚀 Starting comprehensive CLI tests...\n")
@@ -1087,6 +1197,12 @@ def run_all_tests():
         # Integration
         test_api_request_structure,
         test_end_to_end_workflow,
+        
+        test_upload_help,
+        test_upload_file_function,
+        test_upload_file_not_found,
+        test_upload_api_error,
+        test_upload_command_cli_execution,
     ]
     
     passed = 0

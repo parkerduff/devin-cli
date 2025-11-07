@@ -151,12 +151,13 @@ No user intervention required - complete end-to-end. All configuration and deplo
 
 ## Usage
 
-The CLI has five main commands:
+The CLI has six main commands:
 
 - `devin-cli auth` - Manage authentication
 - `devin-cli create` - Create Devin sessions
 - `devin-cli get` - Get details of existing Devin sessions
 - `devin-cli message` - Send messages to existing Devin sessions
+- `devin-cli upload` - Upload files for use in Devin sessions
 - `devin-cli setup` - Download workflow templates and guides
 
 ### Creating Sessions
@@ -244,6 +245,42 @@ The `message` command:
 - Confirms successful message delivery
 - Returns message ID and session status
 
+### Uploading Files
+
+Use the `upload` command to upload files to Devin for use in session prompts:
+
+```bash
+# Upload a file (displays table format with usage instructions)
+devin-cli upload /path/to/file.py
+
+# Upload and get JSON response
+devin-cli upload /path/to/file.csv --output json
+
+# Upload and display ready-to-use format
+devin-cli upload /path/to/data.json --format-prompt
+```
+
+The `upload` command:
+- Accepts a file path as a required argument
+- Returns the attachment URL from the API
+- Displays instructions on how to use the file in prompts
+- Supports various file types (code, text, CSV, JSON, images, etc.)
+
+**Using uploaded files in session prompts:**
+
+After uploading a file, include it in your session prompt using the ATTACHMENT format:
+
+```bash
+# Create a session with an attached file
+devin-cli create --prompt "Review this code file
+
+ATTACHMENT:\"https://storage.devin.ai/attachments/abc123/file.py\"
+
+Please analyze it for potential bugs."
+```
+
+**Important:** The ATTACHMENT line must be on its own line in the prompt for Devin to recognize it.
+
 ### Setting Up Templates
 
 The `setup` command downloads the latest workflow templates and session guide to your repository:
@@ -306,6 +343,11 @@ For the `devin-cli message` command:
 - `--message, -m`: The message to send (will be prompted if not provided)
 - `--output, -o`: Output format (`json` or `table`, default: `table`)
 
+For the `devin-cli upload` command:
+- `FILE_PATH`: Path to the file to upload (required)
+- `--output, -o`: Output format (`json` or `table`, default: `table`)
+- `--format-prompt`: Display the ready-to-use ATTACHMENT: format
+
 ### Global Options
 
 - `--version`: Show version information
@@ -354,6 +396,19 @@ devin-cli get devin-session-123                    # Get session details
 devin-cli get devin-session-123 --output json     # Get details as JSON
 devin-cli message devin-session-123               # Send message interactively
 devin-cli message devin-session-123 --message "Please continue with the implementation"
+
+# Upload examples
+devin-cli upload requirements.txt              # Upload a file
+devin-cli upload data.csv --output json        # Get JSON output
+devin-cli upload config.json --format-prompt   # Show ready-to-use format
+
+# Combined workflow: upload file and create session
+URL=$(devin-cli upload analysis.py --output json | jq -r '.url')
+devin-cli create --prompt "Review this code
+
+ATTACHMENT:\"$URL\"
+
+Check for security issues."
 
 # Setup examples
 devin-cli setup                   # Download templates to current directory

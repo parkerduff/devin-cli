@@ -166,6 +166,36 @@ def send_message_to_session(session_id: str, payload: dict) -> dict:
         raise DevinAPIError(f"API request failed: {e}")
 
 
+def upload_file(file_path: str) -> str:
+    """Upload a file to Devin attachments API and return the URL"""
+    api_key = get_api_key()
+    
+    if not os.path.exists(file_path):
+        raise DevinAPIError(f"File not found: {file_path}")
+    
+    headers = {
+        'Authorization': f'Bearer {api_key}'
+    }
+    
+    try:
+        with open(file_path, 'rb') as f:
+            files = {'file': f}
+            response = requests.post(
+                'https://api.devin.ai/v1/attachments',
+                headers=headers,
+                files=files,
+                timeout=60
+            )
+            response.raise_for_status()
+            
+            url = response.text.strip()
+            if url.startswith('"') and url.endswith('"'):
+                url = url[1:-1]
+            return url
+    except requests.exceptions.RequestException as e:
+        raise DevinAPIError(f"File upload failed: {e}")
+
+
 def parse_list_input(value: str) -> List[str]:
     """Parse comma-separated string into list"""
     if not value:
@@ -378,6 +408,41 @@ def message(session_id, message, output):
     except Exception as e:
         click.echo(f"❌ Unexpected error: {e}", err=True)
         sys.exit(1)
+
+@cli.command()
+@click.argument('file_path', type=click.Path(exists=True))
+@click.option('--output', '-o', type=click.Choice(['json', 'table']), default='table', help='Output format')
+@click.option('--format-prompt', is_flag=True, help='Output the ready-to-use ATTACHMENT: format')
+def upload(file_path, output, format_prompt):
+    """Upload a file to Devin for use in session prompts"""
+    
+    try:
+        click.echo(f"Uploading file: {file_path}...")
+        url = upload_file(file_path)
+        
+        if output == 'json':
+            result = {'url': url}
+            if format_prompt:
+                result['formatted'] = f'ATTACHMENT:"{url}"'
+            click.echo(json.dumps(result, indent=2))
+        else:
+            click.echo("\n✅ File uploaded successfully!")
+            click.echo(f"URL: {url}")
+            click.echo("\n📋 To use this file in a Devin session prompt, include:")
+            click.echo(f'ATTACHMENT:"{url}"')
+            
+            if format_prompt:
+                click.echo("\n📝 Ready-to-use format:")
+                click.echo(f'ATTACHMENT:"{url}"')
+                
+    except DevinAPIError as e:
+        click.echo(f"❌ Error: {e}", err=True)
+        sys.exit(1)
+    except Exception as e:
+        click.echo(f"❌ Unexpected error: {e}", err=True)
+        sys.exit(1)
+
+
 
 
 @cli.command()
